@@ -4,6 +4,7 @@
 #   powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 uninstall [GAME_DIR]
 # Copies mods\autotool.kpf into the game's mods folder and adds kpf:/mods/autotool to the mod_path
 # line of cam_mod.ini (at the end). Same logic as install.py (Linux).
+# Env: CAM_MOD_INI=path overrides where cam_mod.ini is looked for.
 param([string]$Mode = 'install', [string]$GameDir = '')
 
 $ErrorActionPreference = 'Stop'
@@ -13,7 +14,7 @@ $First    = $false     # true: must load before thiefee, so it goes at the front
 $GameName = 'Thief The Dark Project Remastered'
 $Entry    = "kpf:/mods/$Mod"
 $Here     = Split-Path -Parent $MyInvocation.MyCommand.Path
-$Kpf      = Join-Path (Split-Path -Parent $Here) "mods\$Mod.kpf"
+$Kpf      = Join-Path (Join-Path (Split-Path -Parent $Here) 'mods') "$Mod.kpf"
 $Utf8     = New-Object System.Text.UTF8Encoding($false)
 
 function Fail([string]$msg) { Write-Host "ERROR: $msg" -ForegroundColor Red; exit 1 }
@@ -57,6 +58,7 @@ function Find-Game([string]$arg) {
 }
 
 function Find-Ini {
+    if ($env:CAM_MOD_INI) { return $env:CAM_MOD_INI }   # override (used for testing)
     # Saved Games is a Windows known folder; it can be moved, so ask the registry first.
     $saved = $null
     try {
