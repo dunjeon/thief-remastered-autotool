@@ -5,17 +5,28 @@ Frob a locked door, chest or lock and the right tool is used for you: the
 matching key if you carry it, otherwise the right lockpick for each stage.
 Picking still takes its normal time. Once unlocked, the door or lid opens.
 
-INSTALL
-1. Copy mods/autotool.kpf into the game's mods folder:
-     ...\steamapps\common\Thief The Dark Project Remastered\mods\
-2. Close the game and open cam_mod.ini:
+INSTALL (quit the game first)
+  Windows:            double-click INSTALL.bat
+  Linux / Steam Deck: run ./install_linux.sh (needs python3, which SteamOS has)
+
+The installer finds the game through Steam, copies mods/autotool.kpf into the
+game's mods folder and adds the mod to the mod_path line of cam_mod.ini
+(at the end). A backup is kept as cam_mod.ini.bak-autotool.
+If the game is not found (e.g. not installed through Steam), drag the game
+folder onto INSTALL.bat, or run ./install_linux.sh "/path/to/game".
+
+UNINSTALL: UNINSTALL.bat (Windows) or ./uninstall_linux.sh (Linux).
+UPDATE:    just run the new version's installer.
+
+INSTALL BY HAND (if the installer doesn't work for you)
+1. Copy mods\autotool.kpf into the game's mods folder, e.g.
+     C:\Program Files (x86)\Steam\steamapps\common\Thief The Dark Project Remastered\mods\
+2. Quit the game and open cam_mod.ini in Notepad:
      Windows: %USERPROFILE%\Saved Games\Nightdive Studios\Thief Remastered\cam_mod.ini
+       (paste that into the File Explorer address bar)
      Linux/Steam Deck (Proton): steamapps/compatdata/4200960/pfx/drive_c/users/steamuser/
        Saved Games/Nightdive Studios/Thief Remastered/cam_mod.ini
-3. Add +kpf:/mods/autotool to the END of the mod_path line, e.g.
+   If it isn't there yet, start the game once and quit.
+3. Add +kpf:/mods/autotool to the END of the line starting with mod_path, e.g.
      mod_path kpf:/mods/t1rsfx+kpf:/mods/thiefee+kpf:/mods/t1fixed+kpf:/mods/autotool
-   (or tick it under Extras > Mods > Installed Mods).
-Best enabled before you start a mission.
-
-UPDATE: copy the new autotool.kpf over the old one.
-REMOVE: take +kpf:/mods/autotool out of mod_path, then delete autotool.kpf.
+   (or tick it under Extras > Mods > Installed Mods instead).

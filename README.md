@@ -5,17 +5,33 @@ Try a locked door, chest or lock and the right item gets selected for you:
 - otherwise the right **lockpick** for the current stage.
 
 While you pick, it swaps to the other pick when the next stage needs it.
-Nothing opens by itself. You still use the item, and picking takes its normal time.
+Nothing is unlocked for you: you still use the item, and picking takes its normal time. Once the
+lock is open, the door or chest opens by itself.
+
+## Download & install
+1. Download **AutoTool-v<version>.zip** from [Releases](https://github.com/dunjeon/thief-remastered-autotool/releases/latest) and unzip it anywhere.
+2. Quit the game, then run the installer:
+   - **Windows:** double-click `INSTALL.bat`
+   - **Linux / Steam Deck:** run `./install_linux.sh`
+3. Done. It finds the game through Steam, copies `autotool.kpf` into the game's `mods` folder and adds
+   it to `mod_path` in `cam_mod.ini` (backup kept as `cam_mod.ini.bak-autotool`).
+
+To remove it: `UNINSTALL.bat` / `./uninstall_linux.sh`. Manual steps are in the zip's `INSTALL.txt`.
+Also on the [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3852616439) (the game
+can't load Workshop mods yet, so the Workshop page explains how to copy the file in by hand).
 
 ## Files
 - `src/dbmods/autotool.dml`: adds the scripts to `Door`, `Container`, `Locks` (via
   `AutoToolLockScript`) and to `Key`, `LockPick` (via `AutoToolToolScript`) as metaproperties.
 - `src/sq_scripts/autotool.nut`: the Squirrel scripts (`AutoToolLock`, `AutoToolTool`).
 - `build.sh [install]`: packs `build/autotool.kpf` (stored zip) and copies it to `<game>/mods/`.
+- `release.sh`: makes `dist/AutoTool-v<version>.zip` (the .kpf, installers from `release/`, INSTALL.txt, LICENSE).
+- `release/installer/`: `install.ps1` (Windows, run by INSTALL.bat) and `install.py` (Linux), same logic.
 
-## Install
-`./build.sh install`, then make sure `+kpf:/mods/autotool` is on the `mod_path` line in
-`Saved Games/Nightdive Studios/Thief Remastered/cam_mod.ini` (or enable it in the Mods menu).
+## Building from source
+Needs Python 3. `./build.sh install` (Linux) packs `src/` into `build/autotool.kpf` and copies it to
+the game's `mods` folder; `./release.sh` makes the release zip in `dist/`. On Windows, run
+`python tools_pack.py build\autotool.kpf` and copy the file by hand.
 
 ## Debug
 Logging is off by default (`AT_DEBUG = 0`). Set `AT_DEBUG = 1` and rebuild to write lines starting with `[AutoTool]` to `darkscript.log` in the same
