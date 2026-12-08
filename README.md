@@ -33,3 +33,6 @@ Saved Games folder. Script compile errors show up there too.
 v0.3, 2026-12-08 (confirmed working in game by user): when a pick or key unlocks a door/chest, its door or lid opens (`NowUnlocked` / `PickStateChange`); if there is no door, loot is selected to get the pick out of the way.
 v0.2, 2026-12-07: lockpick swapping works in game (user confirmed). Keys: InvSelect on a key is ignored by the game, so v0.2 uses the key directly (kKeyUseOpen) and opens doors. Confirmed working in game.
 Released on the Steam Workshop 2026-12-07 (id 3852616439).
+
+## License
+MIT, see [LICENSE](LICENSE).
