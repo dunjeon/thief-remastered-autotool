@@ -46,6 +46,7 @@ Saved Games folder. Script compile errors show up there too.
 - Stage comes from the lock's `PickState` field `CurTumbler/State` (not yet verified in game).
 
 ## Status
+v0.4, 2026-12-08 (confirmed working in game by user): fixes the lockpick sound looping forever. Cause: swapping picks while the use button is held leaves the engine's picking loop running (neither `Sound.HaltSchema` nor `PickLock.FinishPicking` stops it). Picks are now only swapped on `FrobToolEnd` (button released), and pick fit is computed from `PickSrc.PickBits` & `PickCfg.LockBits N` instead of `PickLock.CheckPick`, which chose the wrong first pick.
 v0.3, 2026-12-08 (confirmed working in game by user): when a pick or key unlocks a door/chest, its door or lid opens (`NowUnlocked` / `PickStateChange`); if there is no door, loot is selected to get the pick out of the way.
 v0.2, 2026-12-07: lockpick swapping works in game (user confirmed). Keys: InvSelect on a key is ignored by the game, so v0.2 uses the key directly (kKeyUseOpen) and opens doors. Confirmed working in game.
 Released on the Steam Workshop 2026-12-07 (id 3852616439).

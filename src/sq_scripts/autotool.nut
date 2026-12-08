@@ -50,6 +50,9 @@ class AutoToolBase extends SqRootScript
 		if (!Property.Possessed(lock, "PickState"))
 			return 0;
 		local v = Property.Get(lock, "PickState", "CurTumbler/State");
+		ATLog("PickState " + ATName(lock) + ": CurTumbler/State " + v
+			+ ", Pin " + Property.Get(lock, "PickState", "Pin")
+			+ ", Done " + Property.Get(lock, "PickState", "Done"));
 		if (v == null)
 			return 0;
 		return v.tointeger();
@@ -81,7 +84,15 @@ class AutoToolBase extends SqRootScript
 			if (!Locked.IsLocked(t) || !Property.Possessed(t, "PickCfg"))
 				continue;
 			local s = (stage == null) ? ATPickStage(t) : stage;
-			if (PickLock.CheckPick(pick, t, s))
+			if (s < 0 || s > 2)
+				s = 0;
+			local lockBits = Property.Get(t, "PickCfg", "LockBits " + (s + 1));
+			local pickBits = Property.Get(pick, "PickSrc", "PickBits");
+			if (lockBits == null || pickBits == null)
+				continue;
+			ATLog("fit " + ATName(pick) + " bits " + pickBits + " vs " + ATName(t)
+				+ " stage " + s + " bits " + lockBits);
+			if ((pickBits.tointeger() & lockBits.tointeger()) != 0)
 				return true;
 		}
 		return false;
@@ -197,6 +208,7 @@ class AutoToolBase extends SqRootScript
 			return;
 		if (DarkUI.InvItem() == tool)
 			return;
+		local cur = DarkUI.InvItem();
 		ATLog("selecting " + ATName(tool));
 		DarkUI.InvSelect(tool);
 	}
@@ -254,21 +266,8 @@ class AutoToolLock extends AutoToolBase
 			ATDone();
 			return;
 		}
-		local cur = DarkUI.InvItem();
-		if (!ATIsPick(cur) || ATPickFits(cur, self, stage))
-			return;
-		local owner = Link.GetOne("Contains", 0, cur);
-		if (owner == 0)
-			return;
-		owner = sLink(owner).source;
-		foreach (o in ATInventory(owner))
-		{
-			if (o != cur && ATIsPick(o) && ATPickFits(o, self, stage))
-			{
-				ATApplyTool(o, self);
-				return;
-			}
-		}
+		// No pick swap here: the player may still be holding the button.
+		// The right pick is selected on FrobToolEnd instead.
 	}
 }
 
@@ -289,17 +288,11 @@ class AutoToolTool extends AutoToolBase
 			ATApplyTool(tool, target);
 	}
 
-	// Picks: catch the wrong pick as soon as you start.
-	function OnFrobToolBegin()
-	{
-		if (ATIsPick(self))
-			ATCheck();
-	}
-
-	// Keys: after the key was tried.
+	// Keys: after the key was tried. Picks: only once the button is let go.
+	// Swapping a pick while it is in use leaves the engine's picking sound
+	// looping forever, so never do that.
 	function OnFrobToolEnd()
 	{
-		if (ATIsKey(self))
-			ATCheck();
+		ATCheck();
 	}
 }
