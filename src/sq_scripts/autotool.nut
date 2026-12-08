@@ -3,7 +3,8 @@
 // When you try a locked door, chest or lock, this selects the right key from
 // your inventory, or the right lockpick. While you pick a lock, it switches
 // to the other pick when the next stage needs it. When the lock opens, the
-// door or chest lid opens too. Picking still takes its normal time.
+// door or chest lid opens too and the pick or key is put away, so the
+// hand is empty again. Picking still takes its normal time.
 //
 // Set AT_DEBUG to 0 to stop writing "[AutoTool]" lines to darkscript.log.
 
@@ -156,36 +157,35 @@ class AutoToolBase extends SqRootScript
 		return targets;
 	}
 
-	// The lock is open: open the door or chest lid. If there is nothing to
-	// open, select loot instead so the pick is out of the way.
+	// Put the held pick or key away: the hand is empty again, so using the
+	// door, chest or anything else afterwards just does what it normally does.
+	// The game ignores clear_item while the use button is still held and
+	// sends no event when it is let go after a lock opens, so clear_item is
+	// sent every 0.25 s for 10 s. DarkUI.InvItem() keeps reporting the old
+	// item after a clear, so stop early only if the player picks another item.
+	function ATClearItem(item, tries)
+	{
+		local cur = DarkUI.InvItem();
+		if (cur != item || !(ATIsPick(cur) || ATIsKey(cur)) || tries <= 0)
+			return;
+		if (tries == 40)
+			ATLog("lock open, clearing held item " + ATName(cur));
+		Debug.Command("clear_item");
+		SetOneShotTimer("AutoToolClear", 0.25, item * 100 + tries - 1);
+	}
+
+	// The lock is open: open the door or chest lid and empty the hand.
 	function ATFinish(obj)
 	{
-		local opened = false;
 		foreach (t in ATOpenTargets(obj))
 		{
 			if (ATIsDoor(t) && !Locked.IsLocked(t))
 			{
 				ATLog("unlocked, opening " + ATName(t));
 				Door.OpenDoor(t);
-				opened = true;
 			}
 		}
-		local cur = DarkUI.InvItem();
-		if (opened || !(ATIsPick(cur) || ATIsKey(cur)))
-			return;
-		local owner = Link.GetOne("Contains", 0, cur);
-		if (owner == 0)
-			return;
-		foreach (o in ATInventory(sLink(owner).source))
-		{
-			if (Property.Possessed(o, "Loot"))
-			{
-				ATLog("unlocked " + ATName(obj) + ", no door; selecting loot " + ATName(o));
-				DarkUI.InvSelect(o);
-				return;
-			}
-		}
-		ATLog("unlocked " + ATName(obj) + ", no door and no loot to select");
+		ATClearItem(DarkUI.InvItem(), 40);
 	}
 
 	function OnTimer()
@@ -199,6 +199,12 @@ class AutoToolBase extends SqRootScript
 		if (message().name == "AutoToolDone")
 		{
 			ATFinish(self);
+			return;
+		}
+		if (message().name == "AutoToolClear")
+		{
+			local d = message().data.tointeger();
+			ATClearItem(d / 100, d % 100);
 			return;
 		}
 		if (message().name != "AutoToolSelect")
