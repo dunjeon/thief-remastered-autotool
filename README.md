@@ -4,7 +4,7 @@ Try a locked door, chest or lock and the right item gets selected for you:
 - the matching **key**, if you carry it;
 - otherwise the right **lockpick** for the current stage.
 
-While you pick, it swaps to the other pick when the next stage needs it.
+When the next stage needs the other pick, it is selected as soon as you let go of the button.
 Nothing is unlocked for you: you still use the item, and picking takes its normal time. Once the
 lock is open, the door or chest opens by itself.
 
@@ -39,11 +39,12 @@ Saved Games folder. Script compile errors show up there too.
 
 ## How it works
 - Door/chest/lock gets `FrobWorldEnd` from the player while locked: pick the best tool; keys are used at once (InvSelect ignores keys), picks are selected
-  (`Key.TryToUseKey(..., kKeyUseCheck)`, then `PickLock.CheckPick(pick, lock, stage)`), then
+  (`Key.TryToUseKey(..., kKeyUseCheck)`, then the pick bits below), then
   `DarkUI.InvSelect` it 0.05 s later.
-- Wrong pick on `FrobToolBegin` or wrong key on `FrobToolEnd`: same choice.
-- `PickStateChange` on the lock: if the held pick doesn't fit the new stage, select the other one.
-- Stage comes from the lock's `PickState` field `CurTumbler/State` (not yet verified in game).
+- Wrong pick or key on `FrobToolEnd` (button released): same choice. Picks are never swapped while
+  the button is held: that leaves the engine's picking sound looping forever.
+- A pick fits a stage if its `PickSrc` `PickBits` overlap the lock's `PickCfg` `LockBits <stage+1>`;
+  the stage is the lock's `PickState` field `CurTumbler/State`.
 
 ## Status
 v0.4, 2026-12-08 (confirmed working in game by user): fixes the lockpick sound looping forever. Cause: swapping picks while the use button is held leaves the engine's picking loop running (neither `Sound.HaltSchema` nor `PickLock.FinishPicking` stops it). Picks are now only swapped on `FrobToolEnd` (button released), and pick fit is computed from `PickSrc.PickBits` & `PickCfg.LockBits N` instead of `PickLock.CheckPick`, which chose the wrong first pick.
