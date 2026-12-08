@@ -1,0 +1,33 @@
+DML1
+
+// AutoTool: picks the right key or lockpick from your inventory for you.
+// Scripts live in sq_scripts/autotool.nut.
+
+#script "Squirrel"
+
+// Things that can be locked: doors, chests/containers, lockboxes and other locks.
+CreateArch "MetaProperty" "AutoToolLockScript"
+{
+   +ObjProp "Scripts"
+   {
+      "Script 0" "AutoToolLock"
+      "Don't Inherit" FALSE
+   }
+}
+
++MetaProp "Door" "AutoToolLockScript"
++MetaProp "Container" "AutoToolLockScript"
++MetaProp "Locks" "AutoToolLockScript"
+
+// The tools themselves: keys and lockpicks.
+CreateArch "MetaProperty" "AutoToolToolScript"
+{
+   +ObjProp "Scripts"
+   {
+      "Script 0" "AutoToolTool"
+      "Don't Inherit" FALSE
+   }
+}
+
++MetaProp "Key" "AutoToolToolScript"
++MetaProp "LockPick" "AutoToolToolScript"

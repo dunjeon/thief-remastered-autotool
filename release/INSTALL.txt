@@ -1,0 +1,21 @@
+AutoTool - Auto Key & Lockpick (Thief: The Dark Project Remastered)
+by Athlon-x64
+
+Frob a locked door, chest or lock and the right tool is used for you: the
+matching key if you carry it, otherwise the right lockpick for each stage.
+Picking still takes its normal time. Once unlocked, the door or lid opens.
+
+INSTALL
+1. Copy mods/autotool.kpf into the game's mods folder:
+     ...\steamapps\common\Thief The Dark Project Remastered\mods\
+2. Close the game and open cam_mod.ini:
+     Windows: %USERPROFILE%\Saved Games\Nightdive Studios\Thief Remastered\cam_mod.ini
+     Linux/Steam Deck (Proton): steamapps/compatdata/4200960/pfx/drive_c/users/steamuser/
+       Saved Games/Nightdive Studios/Thief Remastered/cam_mod.ini
+3. Add +kpf:/mods/autotool to the END of the mod_path line, e.g.
+     mod_path kpf:/mods/t1rsfx+kpf:/mods/thiefee+kpf:/mods/t1fixed+kpf:/mods/autotool
+   (or tick it under Extras > Mods > Installed Mods).
+Best enabled before you start a mission.
+
+UPDATE: copy the new autotool.kpf over the old one.
+REMOVE: take +kpf:/mods/autotool out of mod_path, then delete autotool.kpf.

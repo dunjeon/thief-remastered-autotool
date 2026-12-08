@@ -1,0 +1,305 @@
+// AutoTool for Thief: The Dark Project Remastered
+//
+// When you try a locked door, chest or lock, this selects the right key from
+// your inventory, or the right lockpick. While you pick a lock, it switches
+// to the other pick when the next stage needs it. When the lock opens, the
+// door or chest lid opens too. Picking still takes its normal time.
+//
+// Set AT_DEBUG to 0 to stop writing "[AutoTool]" lines to darkscript.log.
+
+const AT_DEBUG = 0;
+
+class AutoToolBase extends SqRootScript
+{
+	function ATLog(s)
+	{
+		if (AT_DEBUG)
+			print("[AutoTool] " + s);
+	}
+
+	function ATIsPlayer(obj)
+	{
+		return obj != 0 && Object.InheritsFrom(obj, ObjID("Avatar"));
+	}
+
+	function ATName(obj)
+	{
+		return "" + obj + " " + Object.GetName(Object.Archetype(obj));
+	}
+
+	// The object itself plus any separate lock objects it is linked to.
+	function ATLockTargets(obj)
+	{
+		local targets = [obj];
+		foreach (l in Link.GetAll("Lock", obj))
+			targets.append(LinkDest(l));
+		return targets;
+	}
+
+	function ATIsLocked(obj)
+	{
+		foreach (t in ATLockTargets(obj))
+			if (Locked.IsLocked(t))
+				return true;
+		return false;
+	}
+
+	// Which pick stage the lock is at (0, 1, 2). 0 if picking hasn't started.
+	function ATPickStage(lock)
+	{
+		if (!Property.Possessed(lock, "PickState"))
+			return 0;
+		local v = Property.Get(lock, "PickState", "CurTumbler/State");
+		if (v == null)
+			return 0;
+		return v.tointeger();
+	}
+
+	function ATInventory(owner)
+	{
+		local items = [];
+		foreach (l in Link.GetAll("Contains", owner))
+			items.append(LinkDest(l));
+		return items;
+	}
+
+	function ATIsKey(obj)  { return obj != 0 && Property.Possessed(obj, "KeySrc"); }
+	function ATIsPick(obj) { return obj != 0 && Property.Possessed(obj, "PickSrc"); }
+
+	function ATKeyFits(key, obj)
+	{
+		foreach (t in ATLockTargets(obj))
+			if (Locked.IsLocked(t) && Key.TryToUseKey(key, t, eKeyUse.kKeyUseCheck))
+				return true;
+		return false;
+	}
+
+	function ATPickFits(pick, obj, stage = null)
+	{
+		foreach (t in ATLockTargets(obj))
+		{
+			if (!Locked.IsLocked(t) || !Property.Possessed(t, "PickCfg"))
+				continue;
+			local s = (stage == null) ? ATPickStage(t) : stage;
+			if (PickLock.CheckPick(pick, t, s))
+				return true;
+		}
+		return false;
+	}
+
+	// Best tool in the owner's inventory for this lock: a matching key first,
+	// otherwise a pick that works on the current stage. 0 if nothing fits.
+	function ATChooseTool(owner, obj, stage = null)
+	{
+		local inv = ATInventory(owner);
+		foreach (o in inv)
+			if (ATIsKey(o) && ATKeyFits(o, obj))
+				return o;
+		foreach (o in inv)
+			if (ATIsPick(o) && ATPickFits(o, obj, stage))
+				return o;
+		return 0;
+	}
+
+	function ATToolFits(tool, obj, stage = null)
+	{
+		if (ATIsKey(tool))
+			return ATKeyFits(tool, obj);
+		if (ATIsPick(tool))
+			return ATPickFits(tool, obj, stage);
+		return false;
+	}
+
+	// Keys: the game won't let a script select a key, so use the key on the
+	// lock directly, then open the door a moment later.
+	// Picks: select the pick a moment later, outside of the frob handling.
+	function ATApplyTool(tool, obj)
+	{
+		if (!ATIsKey(tool))
+		{
+			SetOneShotTimer("AutoToolSelect", 0.05, tool);
+			return;
+		}
+		foreach (t in ATLockTargets(obj))
+		{
+			if (Locked.IsLocked(t) && Key.TryToUseKey(tool, t, eKeyUse.kKeyUseCheck))
+			{
+				ATLog("using " + ATName(tool) + " on " + ATName(t));
+				Key.TryToUseKey(tool, t, eKeyUse.kKeyUseOpen);
+			}
+		}
+		SetOneShotTimer(obj, "AutoToolOpen", 0.1);
+	}
+
+	function ATIsDoor(obj)
+	{
+		return Property.Possessed(obj, "RotDoor") || Property.Possessed(obj, "TransDoor");
+	}
+
+	// This object plus the doors/chests that use it as their lock.
+	function ATOpenTargets(obj)
+	{
+		local targets = [obj];
+		foreach (l in Link.GetAll("Lock", 0, obj))
+			targets.append(sLink(l).source);
+		return targets;
+	}
+
+	// The lock is open: open the door or chest lid. If there is nothing to
+	// open, select loot instead so the pick is out of the way.
+	function ATFinish(obj)
+	{
+		local opened = false;
+		foreach (t in ATOpenTargets(obj))
+		{
+			if (ATIsDoor(t) && !Locked.IsLocked(t))
+			{
+				ATLog("unlocked, opening " + ATName(t));
+				Door.OpenDoor(t);
+				opened = true;
+			}
+		}
+		local cur = DarkUI.InvItem();
+		if (opened || !(ATIsPick(cur) || ATIsKey(cur)))
+			return;
+		local owner = Link.GetOne("Contains", 0, cur);
+		if (owner == 0)
+			return;
+		foreach (o in ATInventory(sLink(owner).source))
+		{
+			if (Property.Possessed(o, "Loot"))
+			{
+				ATLog("unlocked " + ATName(obj) + ", no door; selecting loot " + ATName(o));
+				DarkUI.InvSelect(o);
+				return;
+			}
+		}
+		ATLog("unlocked " + ATName(obj) + ", no door and no loot to select");
+	}
+
+	function OnTimer()
+	{
+		if (message().name == "AutoToolOpen")
+		{
+			if (!ATIsLocked(self) && ATIsDoor(self))
+				Door.OpenDoor(self);
+			return;
+		}
+		if (message().name == "AutoToolDone")
+		{
+			ATFinish(self);
+			return;
+		}
+		if (message().name != "AutoToolSelect")
+			return;
+		local tool = message().data.tointeger();
+		if (tool == 0 || Link.GetOne("Contains", 0, tool) == 0)
+			return;
+		if (DarkUI.InvItem() == tool)
+			return;
+		ATLog("selecting " + ATName(tool));
+		DarkUI.InvSelect(tool);
+	}
+}
+
+// On doors, containers and locks.
+class AutoToolLock extends AutoToolBase
+{
+	// The player tried the lock (with an empty hand or with an item).
+	function OnFrobWorldEnd()
+	{
+		local m = message();
+		if (!ATIsPlayer(m.Frobber) || !ATIsLocked(self))
+			return;
+		local cur = DarkUI.InvItem();
+		if (cur != 0 && ATToolFits(cur, self))
+			return;
+		local tool = ATChooseTool(m.Frobber, self);
+		ATLog("tried locked " + ATName(self) + ", holding " + (cur ? ATName(cur) : "nothing") + ", best tool " + tool);
+		if (tool != 0)
+			ATApplyTool(tool, self);
+	}
+
+	// The lock opened. Only act if the player is holding a pick or key, so
+	// doors unlocked by levers or scripts elsewhere don't swing open.
+	function ATDone()
+	{
+		local cur = DarkUI.InvItem();
+		if (!(ATIsPick(cur) || ATIsKey(cur)) || IsDataSet("AutoToolDone"))
+			return;
+		SetData("AutoToolDone", 1);
+		SetOneShotTimer("AutoToolDone", 0.2);
+	}
+
+	function OnNowUnlocked()
+	{
+		ATLog("now unlocked " + ATName(self) + ", holding " + DarkUI.InvItem());
+		ATDone();
+	}
+
+	function OnNowLocked()
+	{
+		ClearData("AutoToolDone");
+	}
+
+	// A pick stage was finished (or picking state changed).
+	function OnPickStateChange()
+	{
+		local m = message();
+		local stage = ATPickStage(self);
+		ATLog("pick state " + ATName(self) + ": " + m.prevstate + " -> " + m.currentstate
+			+ ", stage " + stage + ", locked " + ATIsLocked(self));
+		if (!ATIsLocked(self))
+		{
+			ATDone();
+			return;
+		}
+		local cur = DarkUI.InvItem();
+		if (!ATIsPick(cur) || ATPickFits(cur, self, stage))
+			return;
+		local owner = Link.GetOne("Contains", 0, cur);
+		if (owner == 0)
+			return;
+		owner = sLink(owner).source;
+		foreach (o in ATInventory(owner))
+		{
+			if (o != cur && ATIsPick(o) && ATPickFits(o, self, stage))
+			{
+				ATApplyTool(o, self);
+				return;
+			}
+		}
+	}
+}
+
+// On keys and lockpicks.
+class AutoToolTool extends AutoToolBase
+{
+	function ATCheck()
+	{
+		local m = message();
+		local target = m.DstObjId;
+		if (!ATIsPlayer(m.Frobber) || target == 0 || !ATIsLocked(target))
+			return;
+		if (ATToolFits(self, target))
+			return;
+		local tool = ATChooseTool(m.Frobber, target);
+		ATLog("wrong tool " + ATName(self) + " on " + ATName(target) + ", best tool " + tool);
+		if (tool != 0 && tool != self)
+			ATApplyTool(tool, target);
+	}
+
+	// Picks: catch the wrong pick as soon as you start.
+	function OnFrobToolBegin()
+	{
+		if (ATIsPick(self))
+			ATCheck();
+	}
+
+	// Keys: after the key was tried.
+	function OnFrobToolEnd()
+	{
+		if (ATIsKey(self))
+			ATCheck();
+	}
+}
