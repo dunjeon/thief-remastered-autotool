@@ -33,7 +33,7 @@ class AutoToolBase extends SqRootScript
 	{
 		local targets = [obj];
 		foreach (l in Link.GetAll("Lock", obj))
-			targets.append(LinkDest(l));
+			targets.append(sLink(l).dest);
 		return targets;
 	}
 
@@ -63,7 +63,7 @@ class AutoToolBase extends SqRootScript
 	{
 		local items = [];
 		foreach (l in Link.GetAll("Contains", owner))
-			items.append(LinkDest(l));
+			items.append(sLink(l).dest);
 		return items;
 	}
 
@@ -223,6 +223,14 @@ class AutoToolBase extends SqRootScript
 // On doors, containers and locks.
 class AutoToolLock extends AutoToolBase
 {
+	// Put this lock on the list the lockpick watcher checks (see AutoToolAim).
+	function OnBeginScript()
+	{
+		AutoToolAimRegister();
+		if ("autotool_locks" in ::ND)
+			::ND.autotool_locks[self] <- true;
+	}
+
 	// The player tried the lock (with an empty hand or with an item).
 	function OnFrobWorldEnd()
 	{
@@ -230,9 +238,13 @@ class AutoToolLock extends AutoToolBase
 		if (!ATIsPlayer(m.Frobber) || !ATIsLocked(self))
 			return;
 		local cur = DarkUI.InvItem();
-		if (cur != 0 && ATToolFits(cur, self))
+		// A matching key always wins (instant, no picking): the one in hand, or one from the
+		// inventory, even when the player holds a pick that would work. Frobbing a door doesn't
+		// use the key in hand (a key picked up goes straight into the hand), so use it here.
+		// Holding the right pick and no key fits: the player picks with the use button, leave it.
+		local tool = (cur != 0 && ATIsKey(cur) && ATKeyFits(cur, self)) ? cur : ATChooseTool(m.Frobber, self);
+		if (cur != 0 && ATIsPick(cur) && ATToolFits(cur, self) && !ATIsKey(tool))
 			return;
-		local tool = ATChooseTool(m.Frobber, self);
 		ATLog("tried locked " + ATName(self) + ", holding " + (cur ? ATName(cur) : "nothing") + ", best tool " + tool);
 		if (tool != 0)
 			ATApplyTool(tool, self);
@@ -301,4 +313,118 @@ class AutoToolTool extends AutoToolBase
 	{
 		ATCheck();
 	}
+}
+
+// ---------------------------------------------------------------------------------------------
+// Lockpick watcher. The game silently refuses a lockpick on a lock it doesn't fit (a key-only
+// gate, say): no script hears the button press. So while a pick is held, look for a locked door
+// or chest within reach in front of the player that a key in the inventory opens, and put the
+// pick away: with an empty hand the use button frobs it, and AutoToolLock uses the key.
+// Runs on the Remaster's per-frame player core (like other HUD mods); off without it.
+const AT_AIM_EVERY = 150;     // ms between checks
+const AT_AIM_REACH = 7.0;     // feet from the eye to the lock object's centre
+const AT_AIM_COS = 0.5;       // must be within 60 degrees of where the player looks
+
+class AutoToolAim
+{
+	m_name = "AutoToolAim";
+	m_last = -100000;
+	m_lastLog = -100000;
+	m_lastCleared = -100000;
+
+	// the lock helpers, shared with the object scripts (they don't need an object script)
+	ATLog = AutoToolBase.ATLog;
+	ATName = AutoToolBase.ATName;
+	ATLockTargets = AutoToolBase.ATLockTargets;
+	ATIsLocked = AutoToolBase.ATIsLocked;
+	ATPickStage = AutoToolBase.ATPickStage;
+	ATInventory = AutoToolBase.ATInventory;
+	ATIsKey = AutoToolBase.ATIsKey;
+	ATIsPick = AutoToolBase.ATIsPick;
+	ATKeyFits = AutoToolBase.ATKeyFits;
+	ATPickFits = AutoToolBase.ATPickFits;
+	ATChooseTool = AutoToolBase.ATChooseTool;
+
+	m_failed = false;
+
+	// never let an error here break the other per-frame handlers (HUD mods etc.)
+	function OnFrameUpdate(deltaTime = 0.0)
+	{
+		if (m_failed)
+			return;
+		try
+		{
+			Watch();
+		}
+		catch (e)
+		{
+			m_failed = true;
+			print("[AutoTool] lockpick watcher stopped: " + e);
+		}
+	}
+
+	function Watch()
+	{
+		local now = Engine.SimTime();
+		if (now - m_last < AT_AIM_EVERY && now >= m_last)
+			return;
+		m_last = now;
+		local cur = DarkUI.InvItem();
+		if (!ATIsPick(cur))
+			return;
+		local player = Object.Named("Player");
+		local eye = Camera.GetPosition();
+		local h = Camera.GetFacing().z * PI / 180.0;
+		local fx = cos(h), fy = sin(h);
+		local log = AT_DEBUG && now - m_lastLog > 1000;
+		local n = 0, best = null, bestD = 1e9;
+		foreach (lock, _ in ::ND.autotool_locks)
+		{
+			n++;
+			if (!Object.Exists(lock))
+				continue;
+			local d = Object.Position(lock) - eye;
+			local dist = d.Length();
+			if (dist > AT_AIM_REACH)
+				continue;
+			local flat = sqrt(d.x * d.x + d.y * d.y);
+			local c = flat > 0.01 ? (d.x * fx + d.y * fy) / flat : 1.0;
+			if (log)
+				ATLog("aim: near " + ATName(lock) + " dist " + dist + " cos " + c + " locked " + ATIsLocked(lock));
+			if (c < AT_AIM_COS || !ATIsLocked(lock))
+				continue;
+			local tool = ATChooseTool(player, lock);
+			if (!ATIsKey(tool))
+				continue;
+			if (dist < bestD)
+			{
+				best = lock;
+				bestD = dist;
+			}
+		}
+		if (log)
+		{
+			m_lastLog = now;
+			ATLog("aim: holding " + ATName(cur) + ", " + n + " locks listed, player " + player
+				+ ", eye " + eye + ", heading " + Camera.GetFacing().z + ", target " + best);
+		}
+		if (best == null || now - m_lastCleared < 400)
+			return;
+		m_lastCleared = now;
+		ATLog("holding " + ATName(cur) + " at " + ATName(best) + ", which a key opens: putting the pick away");
+		Debug.Command("clear_item");
+	}
+}
+
+g_AutoToolAim <- AutoToolAim();
+
+function AutoToolAimRegister()
+{
+	if (!("ND" in getroottable()) || !("g_PlayerCore" in ::ND))
+		return;
+	if ("autotool_locks" in ::ND)
+		return;
+	::ND.autotool_locks <- {};
+	::ND.g_PlayerCore.AddHandler(::g_AutoToolAim);
+	print("[AutoTool] lockpick watcher on");
 }
