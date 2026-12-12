@@ -13,6 +13,11 @@
 
 const AT_DEBUG = 0;
 
+// Keys and picks put away (by AutoTool's clear_item, or the game's InvDeSelect) and not
+// selected again since (InvSelect). DarkUI.InvItem() keeps reporting an item after clear_item
+// puts it away, and clear_item sends no InvDeSelect, so InvItem can't be trusted on its own.
+g_AutoToolAway <- {};
+
 class AutoToolBase extends SqRootScript
 {
 	function ATLog(s)
@@ -68,6 +73,23 @@ class AutoToolBase extends SqRootScript
 		foreach (l in Link.GetAll("Contains", owner))
 			items.append(sLink(l).dest);
 		return items;
+	}
+
+	// The key or pick (or other item) really in hand: InvItem, unless it was put away.
+	function ATHeld()
+	{
+		local cur = DarkUI.InvItem();
+		if (cur != 0 && (cur in ::g_AutoToolAway))
+			return 0;
+		return cur;
+	}
+
+	// clear_item, and remember the item is no longer in hand.
+	function ATPutAway(item)
+	{
+		Debug.Command("clear_item");
+		if (item != 0)
+			::g_AutoToolAway[item] <- true;
 	}
 
 	function ATIsKey(obj)  { return obj != 0 && Property.Possessed(obj, "KeySrc"); }
@@ -165,15 +187,22 @@ class AutoToolBase extends SqRootScript
 	// The game ignores clear_item while the use button is still held and
 	// sends no event when it is let go after a lock opens, so clear_item is
 	// sent every 0.25 s for 10 s. DarkUI.InvItem() keeps reporting the old
-	// item after a clear, so stop early only if the player picks another item.
+	// item after a clear, so stop early only if the player picks another item or this one
+	// is taken out again (no longer in g_AutoToolAway).
 	function ATClearItem(item, tries)
 	{
 		local cur = DarkUI.InvItem();
 		if (cur != item || !(ATIsPick(cur) || ATIsKey(cur)) || tries <= 0)
 			return;
+		// taken out again since the last try (selected, used, or brought out for the next lock)
+		if (tries < 40 && !(item in ::g_AutoToolAway))
+		{
+			ATLog("lock open: " + ATName(item) + " taken out again, stop putting it away");
+			return;
+		}
 		if (tries == 40)
 			ATLog("lock open, clearing held item " + ATName(cur));
-		Debug.Command("clear_item");
+		ATPutAway(cur);
 		SetOneShotTimer("AutoToolClear", 0.25, item * 100 + tries - 1);
 	}
 
@@ -215,9 +244,20 @@ class AutoToolBase extends SqRootScript
 		local tool = message().data.tointeger();
 		if (tool == 0 || Link.GetOne("Contains", 0, tool) == 0)
 			return;
-		if (DarkUI.InvItem() == tool)
+		if (ATHeld() == tool)
 			return;
-		local cur = DarkUI.InvItem();
+		// After clear_item the game still counts the put-away item as selected and ignores
+		// InvSelect on it; its own select command (what the F4 key uses) takes it out again.
+		if (DarkUI.InvItem() == tool)
+		{
+			local arch = Object.GetName(Object.Archetype(tool));
+			ATLog("selecting put-away " + ATName(tool) + " by command: inv_select " + arch);
+			Debug.Command("inv_select", arch);
+			// the game sends no InvSelect for this, so mark it as in hand here
+			if (tool in ::g_AutoToolAway)
+				delete ::g_AutoToolAway[tool];
+			return;
+		}
 		ATLog("selecting " + ATName(tool));
 		DarkUI.InvSelect(tool);
 	}
@@ -240,7 +280,9 @@ class AutoToolLock extends AutoToolBase
 		local m = message();
 		if (!ATIsPlayer(m.Frobber) || !ATIsLocked(self))
 			return;
-		local cur = DarkUI.InvItem();
+		local cur = ATHeld();
+		if (AT_DEBUG)
+			ATLog("frob " + ATName(self) + ": InvItem " + DarkUI.InvItem() + ", held " + cur);
 		// A matching key always wins (instant, no picking): the one in hand, or one from the
 		// inventory, even when the player holds a pick that would work. Frobbing a door doesn't
 		// use the key in hand (a key picked up goes straight into the hand), so use it here.
@@ -257,7 +299,7 @@ class AutoToolLock extends AutoToolBase
 	// doors unlocked by levers or scripts elsewhere don't swing open.
 	function ATDone()
 	{
-		local cur = DarkUI.InvItem();
+		local cur = ATHeld();
 		if (!(ATIsPick(cur) || ATIsKey(cur)) || IsDataSet("AutoToolDone"))
 			return;
 		SetData("AutoToolDone", 1);
@@ -266,7 +308,7 @@ class AutoToolLock extends AutoToolBase
 
 	function OnNowUnlocked()
 	{
-		ATLog("now unlocked " + ATName(self) + ", holding " + DarkUI.InvItem());
+		ATLog("now unlocked " + ATName(self) + ", InvItem " + DarkUI.InvItem() + ", held " + ATHeld());
 		ATDone();
 	}
 
@@ -314,7 +356,37 @@ class AutoToolTool extends AutoToolBase
 	// looping forever, so never do that.
 	function OnFrobToolEnd()
 	{
+		ATInHand();
 		ATCheck();
+	}
+
+	// Being used, so it is in hand, however it got there.
+	function OnFrobToolBegin()
+	{
+		ATInHand();
+	}
+
+	function ATInHand()
+	{
+		if (ATIsPlayer(message().Frobber) && (self in ::g_AutoToolAway))
+		{
+			ATLog("in use, so in hand: " + ATName(self));
+			delete ::g_AutoToolAway[self];
+		}
+	}
+
+	// The game took this key or pick out / put it away: keep track, InvItem doesn't.
+	function OnInvSelect()
+	{
+		ATLog("selected " + ATName(self));
+		if (self in ::g_AutoToolAway)
+			delete ::g_AutoToolAway[self];
+	}
+
+	function OnInvDeSelect()
+	{
+		ATLog("put away " + ATName(self));
+		::g_AutoToolAway[self] <- true;
 	}
 }
 
@@ -344,6 +416,8 @@ class AutoToolAim
 	ATInventory = AutoToolBase.ATInventory;
 	ATIsKey = AutoToolBase.ATIsKey;
 	ATIsPick = AutoToolBase.ATIsPick;
+	ATHeld = AutoToolBase.ATHeld;
+	ATPutAway = AutoToolBase.ATPutAway;
 	ATKeyFits = AutoToolBase.ATKeyFits;
 	ATPickFits = AutoToolBase.ATPickFits;
 	ATChooseTool = AutoToolBase.ATChooseTool;
@@ -424,7 +498,7 @@ class AutoToolAim
 			{
 				m_lastCleared = now;
 				ATLog("holding " + ATName(cur) + " at " + ATName(hl) + ": not usable there, putting it away");
-				Debug.Command("clear_item");
+				ATPutAway(cur);
 			}
 			return true;
 		}
@@ -442,7 +516,7 @@ class AutoToolAim
 		if (now - m_last < AT_AIM_EVERY && now >= m_last)
 			return;
 		m_last = now;
-		local cur = DarkUI.InvItem();
+		local cur = ATHeld();
 		if (!ATIsPick(cur) && !ATIsKey(cur))
 			return;
 		if (ClearAtHighlight(cur, now))
@@ -489,7 +563,7 @@ class AutoToolAim
 			return;
 		m_lastCleared = now;
 		ATLog("holding " + ATName(cur) + " at " + ATName(best) + ", which a key opens: putting the pick away");
-		Debug.Command("clear_item");
+		ATPutAway(cur);
 	}
 }
 

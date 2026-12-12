@@ -60,18 +60,24 @@ Saved Games folder. Script compile errors show up there too.
 - Same watcher, for a held pick or key: the highlighted object (`DarkUI.GetHighlightObj()`, what
   the game's reticule uses) gets `clear_item` unless it is locked and either a registered lock or
   something that takes a key or pick (`KeyDst` / `PickCfg` on it or its `Lock` link targets).
-  Nothing highlighted: nothing happens. Because `DarkUI.InvItem()` keeps reporting the old item
-  after a clear, the command repeats about every 0.45 s while something is highlighted.
+  Nothing highlighted: nothing happens.
+- What is really in hand: after `clear_item` the game keeps reporting the old item
+  (`DarkUI.InvItem()`), sends it no `InvDeSelect`, and ignores `DarkUI.InvSelect` on it. So AutoTool
+  remembers each key or pick it put away (forgotten again on `InvSelect`, `FrobToolBegin`/`End`, or
+  when AutoTool brings it back), treats the hand as empty meanwhile, and brings such a pick back with
+  the game's own `inv_select <archetype>` command.
 - Wrong pick or key on `FrobToolEnd` (button released): same choice. Picks are never swapped while
   the button is held: that leaves the engine's picking sound looping forever.
 - Lock opened (`NowUnlocked` / `PickStateChange`) while a pick or key is held: open the door or lid,
   then send the `clear_item` command every 0.25 s for 10 s. The game ignores it while the use button
   is still held and sends no event when the button is let go; `DarkUI.InvItem()` keeps reporting the
-  old item after a clear, so retrying stops early only if another item gets selected.
+  old item after a clear, so retrying stops early only if another item gets selected or the same
+  one is taken out again.
 - A pick fits a stage if its `PickSrc` `PickBits` overlap the lock's `PickCfg` `LockBits <stage+1>`;
   the stage is the lock's `PickState` field `CurTumbler/State`.
 
 ## Status
+v0.8, 2026-12-11 (tested in game by user on game build 1.1.7352): fixes the right pick not being selected at a locked door after AutoTool had put that same pick away (at a lamp, an unlocked door, or after a lock opened). The game keeps reporting a put-away item as held (`DarkUI.InvItem()`), sends it no `InvDeSelect`, and ignores `DarkUI.InvSelect` on it; AutoTool now tracks what it put away (cleared again on `InvSelect` or when the tool is used) and brings such a pick back with the game's own `inv_select <archetype>` command. Doors unlocked by levers or scripts no longer swing open just because a put-away pick was still reported as held.
 v0.7, 2026-12-11 (tested in game by user on game build 1.1.7352): a held pick or key is put away when you highlight something it can't be used on (buttons, levers, loot, people, unlocked doors...); it stays at locked doors.
 v0.6, 2026-12-09 (confirmed working in game by user, The Tainted Mirror mission 2): a carried key always wins. Fixes keys doing nothing right after pickpocketing one (it lands in the hand, and the old code left a held fitting tool alone), and holding a lockpick at a key-only gate (the game refuses the pick without telling scripts; the new watcher puts the pick away).
 v0.5, 2026-12-08 (confirmed working in game by user): once a lock opens, the held pick or key is put away (hand emptied) instead of selecting loot.
