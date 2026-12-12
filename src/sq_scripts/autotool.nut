@@ -5,6 +5,9 @@
 // to the other pick when the next stage needs it. When the lock opens, the
 // door or chest lid opens too and the pick or key is put away, so the
 // hand is empty again. Picking still takes its normal time.
+// Holding a pick or key while highlighting something it can't be used on
+// (a button, a lever, loot, an unlocked door...) puts it away, so it doesn't
+// get in the way. At a locked door it stays in hand.
 //
 // Set AT_DEBUG to 0 to stop writing "[AutoTool]" lines to darkscript.log.
 
@@ -363,6 +366,76 @@ class AutoToolAim
 		}
 	}
 
+	// Holding a pick or key while highlighting something it can't be used on: put it away, so
+	// it doesn't get in the way of using that thing (a button won't push with a pick out).
+	// AutoTool brings out the right key or pick by itself when a locked door is used, so the
+	// tool in hand is never needed. The tool stays at:
+	//  - a locked door, chest or lock (trying it gives the game's own feedback; the key-only
+	//    lock check below still puts a pick away where a carried key opens it);
+	//  - anything else that takes a key or pick (KeyDst / PickCfg, e.g. a mission's special
+	//    lock object).
+	// Highlighting nothing does nothing.
+	// Kept apart from the rest so a failure here can't stop the key-only-lock check.
+	m_hlFailed = false;
+	m_lastHlLog = -100000;
+
+	function ATTakesTool(obj)
+	{
+		foreach (t in ATLockTargets(obj))
+			if (Property.Possessed(t, "KeyDst") || Property.Possessed(t, "PickCfg"))
+				return true;
+		return false;
+	}
+
+	function ATKeepTool(hl)
+	{
+		if ((hl in ::ND.autotool_locks) && ATIsLocked(hl))
+			return true;
+		return ATIsLocked(hl) && ATTakesTool(hl);
+	}
+
+	function ClearAtHighlight(cur, now)
+	{
+		if (m_hlFailed)
+			return false;
+		try
+		{
+			local hl = DarkUI.GetHighlightObj();
+			if (hl == 0 || !Object.Exists(hl))
+			{
+				if (AT_DEBUG && now - m_lastHlLog > 1000)
+				{
+					m_lastHlLog = now;
+					ATLog("aim: holding " + ATName(cur) + ", nothing highlighted");
+				}
+				return false;
+			}
+			local keep = ATKeepTool(hl);
+			if (AT_DEBUG && now - m_lastHlLog > 1000)
+			{
+				m_lastHlLog = now;
+				ATLog("aim: holding " + ATName(cur) + ", highlighted " + ATName(hl)
+					+ ", lock " + (hl in ::ND.autotool_locks) + ", locked " + ATIsLocked(hl)
+					+ ", takes key/pick " + ATTakesTool(hl) + ", keep " + keep);
+			}
+			if (keep)
+				return false;
+			if (now - m_lastCleared >= 400 || now < m_lastCleared)
+			{
+				m_lastCleared = now;
+				ATLog("holding " + ATName(cur) + " at " + ATName(hl) + ": not usable there, putting it away");
+				Debug.Command("clear_item");
+			}
+			return true;
+		}
+		catch (e)
+		{
+			m_hlFailed = true;
+			print("[AutoTool] highlight check stopped: " + e);
+		}
+		return false;
+	}
+
 	function Watch()
 	{
 		local now = Engine.SimTime();
@@ -370,6 +443,10 @@ class AutoToolAim
 			return;
 		m_last = now;
 		local cur = DarkUI.InvItem();
+		if (!ATIsPick(cur) && !ATIsKey(cur))
+			return;
+		if (ClearAtHighlight(cur, now))
+			return;
 		if (!ATIsPick(cur))
 			return;
 		local player = Object.Named("Player");
@@ -408,7 +485,7 @@ class AutoToolAim
 			ATLog("aim: holding " + ATName(cur) + ", " + n + " locks listed, player " + player
 				+ ", eye " + eye + ", heading " + Camera.GetFacing().z + ", target " + best);
 		}
-		if (best == null || now - m_lastCleared < 400)
+		if (best == null || (now - m_lastCleared < 400 && now >= m_lastCleared))
 			return;
 		m_lastCleared = now;
 		ATLog("holding " + ATName(cur) + " at " + ATName(best) + ", which a key opens: putting the pick away");

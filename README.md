@@ -5,8 +5,11 @@ Try a locked door, chest or lock and the right item gets selected for you:
   itself, e.g. right after pickpocketing it);
 - otherwise the right **lockpick** for the current stage.
 
-Holding a lockpick near a locked door or chest that a key you carry opens puts the pick away, so
-the use button frobs it and the key is used.
+Holding a lockpick or key while highlighting something it can't be used on (a button, a lever,
+loot, a lamp, a person, an unlocked door...) puts it away, so it doesn't get in the way of using
+that thing. At a locked door or chest the tool stays in your hand, so you can try it and get the
+game's own feedback; the one exception is a lockpick at a lock a key you carry opens: the pick is
+put away, so the use button frobs it and the key is used.
 
 When the next stage needs the other pick, it is selected as soon as you let go of the button.
 Nothing is unlocked for you: you still use the item, and picking takes its normal time. Once the
@@ -54,6 +57,11 @@ Saved Games folder. Script compile errors show up there too.
   `BeginScript` (`ND.autotool_locks`): locked, within 7 ft of the eye, within 60 degrees of the
   heading, and opened by a carried key -> `clear_item`. Off without the player core. Per-frame code
   must not use `SqRootScript` members (`ObjID`, `LinkDest`...): use `Object.Named`, `sLink(l).dest`.
+- Same watcher, for a held pick or key: the highlighted object (`DarkUI.GetHighlightObj()`, what
+  the game's reticule uses) gets `clear_item` unless it is locked and either a registered lock or
+  something that takes a key or pick (`KeyDst` / `PickCfg` on it or its `Lock` link targets).
+  Nothing highlighted: nothing happens. Because `DarkUI.InvItem()` keeps reporting the old item
+  after a clear, the command repeats about every 0.45 s while something is highlighted.
 - Wrong pick or key on `FrobToolEnd` (button released): same choice. Picks are never swapped while
   the button is held: that leaves the engine's picking sound looping forever.
 - Lock opened (`NowUnlocked` / `PickStateChange`) while a pick or key is held: open the door or lid,
@@ -64,6 +72,7 @@ Saved Games folder. Script compile errors show up there too.
   the stage is the lock's `PickState` field `CurTumbler/State`.
 
 ## Status
+v0.7, 2026-12-11 (tested in game by user on game build 1.1.7352): a held pick or key is put away when you highlight something it can't be used on (buttons, levers, loot, people, unlocked doors...); it stays at locked doors.
 v0.6, 2026-12-09 (confirmed working in game by user, The Tainted Mirror mission 2): a carried key always wins. Fixes keys doing nothing right after pickpocketing one (it lands in the hand, and the old code left a held fitting tool alone), and holding a lockpick at a key-only gate (the game refuses the pick without telling scripts; the new watcher puts the pick away).
 v0.5, 2026-12-08 (confirmed working in game by user): once a lock opens, the held pick or key is put away (hand emptied) instead of selecting loot.
 v0.4, 2026-12-08 (confirmed working in game by user): fixes the lockpick sound looping forever. Cause: swapping picks while the use button is held leaves the engine's picking loop running (neither `Sound.HaltSchema` nor `PickLock.FinishPicking` stops it). Picks are now only swapped on `FrobToolEnd` (button released), and pick fit is computed from `PickSrc.PickBits` & `PickCfg.LockBits N` instead of `PickLock.CheckPick`, which chose the wrong first pick.
