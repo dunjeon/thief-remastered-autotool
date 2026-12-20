@@ -31,6 +31,10 @@ can't load Workshop mods yet, so the Workshop page explains how to copy the file
 ## Files
 - `src/dbmods/autotool.dml`: adds the scripts to `Door`, `Container`, `Locks` (via
   `AutoToolLockScript`) and to `Key`, `LockPick` (via `AutoToolToolScript`) as metaproperties.
+- `src/dbmods/miss6.mis/`, `miss15.mis/`, `miss17.mis/` (`autotool.dml`): put `AutoToolLock` straight on
+  three doors whose own script list has "Don't Inherit" set, so they never get it from `Door`. Each
+  file has fingerprints for the updated (T1Fixed) and the original mission, so a fan mission with the
+  same file name is left alone. Mission patches don't apply to saved games: start the mission again.
 - `src/sq_scripts/autotool.nut`: the Squirrel scripts (`AutoToolLock`, `AutoToolTool`).
 - `build.sh [install]`: packs `build/autotool.kpf` (stored zip) and copies it to `<game>/mods/`.
 - `release.sh`: makes `dist/AutoTool-v<version>.zip` (the .kpf, installers from `release/`, INSTALL.txt, LICENSE).
@@ -77,6 +81,7 @@ Saved Games folder. Script compile errors show up there too.
   the stage is the lock's `PickState` field `CurTumbler/State`.
 
 ## Status
+v0.9, 2026-12-20 (player report): keys now work by themselves on the safe in Thieves' Guild, a locked panel in Song of the Caverns and a metal door in The Sword. Checked by loading the original missions with the patches in DromEd (right door patched, a different mission with the same file name refused) and by comparing the updated missions' data; not yet tried in game.
 v0.8, 2026-12-11 (tested in game by user on game build 1.1.7352): fixes the right pick not being selected at a locked door after AutoTool had put that same pick away (at a lamp, an unlocked door, or after a lock opened). The game keeps reporting a put-away item as held (`DarkUI.InvItem()`), sends it no `InvDeSelect`, and ignores `DarkUI.InvSelect` on it; AutoTool now tracks what it put away (cleared again on `InvSelect` or when the tool is used) and brings such a pick back with the game's own `inv_select <archetype>` command. Doors unlocked by levers or scripts no longer swing open just because a put-away pick was still reported as held.
 v0.7, 2026-12-11 (tested in game by user on game build 1.1.7352): a held pick or key is put away when you highlight something it can't be used on (buttons, levers, loot, people, unlocked doors...); it stays at locked doors.
 v0.6, 2026-12-09 (confirmed working in game by user, The Tainted Mirror mission 2): a carried key always wins. Fixes keys doing nothing right after pickpocketing one (it lands in the hand, and the old code left a held fitting tool alone), and holding a lockpick at a key-only gate (the game refuses the pick without telling scripts; the new watcher puts the pick away).

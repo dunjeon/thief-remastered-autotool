@@ -1,0 +1,31 @@
+DML1
+
+// The game's updated (T1Fixed) mission, recognised the same way the game does it.
+FINGERPRINT
+{
+   NAME -5755 "T1FixedND"
+   NAME 488 "ACTUAL amb start"
+}
+
+// The original mission.
+FINGERPRINT
+{
+   54 [230 -57 -198]
+   1047 [-181 -376 -170]
+   1109 [-171 101 -230]
+   981 [142 -391 -199]
+   1286 [91 166 -148]
+   1161 [-31 -179 -236]
+   943 [-144 -140 -118]
+   1432 [90 -10 -136]
+   998 [-26 120 -220]
+   949 [44 -163 -118]
+}
+
+// The Sword: a locked metal door (key or lockpicks).
+// Its own script list has "Don't Inherit" set, so it never gets AutoToolLock from Door.
+// Give it the script directly, in its empty fourth slot.
+ObjProp 515 "Scripts"
+{
+   "Script 3" "AutoToolLock"
+}

@@ -1,0 +1,31 @@
+DML1
+
+// The game's updated (T1Fixed) mission, recognised the same way the game does it.
+FINGERPRINT
+{
+   NAME -5755 "T1FixedND"
+   NAME 1618 "GARM15Xlever"
+}
+
+// The original mission.
+FINGERPRINT
+{
+   45 [-207 -47 -25]
+   1107 [-137 -399 20]
+   81 [-546 29 3]
+   1147 [107 -164 -22]
+   968 [13 74 6]
+   1322 [-91 -191 -19]
+   865 [-359 36 -13]
+   1091 [-30 -55 -3]
+   928 [-7 -285 -30]
+   1735 [-432 127 10]
+}
+
+// Thieves' Guild: the safe with the sapphire vase (a sliding panel behind a banner).
+// Its own script list has "Don't Inherit" set, so it never gets AutoToolLock from Door.
+// Give it the script directly, in its empty fourth slot.
+ObjProp 1173 "Scripts"
+{
+   "Script 3" "AutoToolLock"
+}

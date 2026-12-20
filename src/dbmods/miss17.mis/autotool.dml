@@ -1,0 +1,31 @@
+DML1
+
+// The game's updated (T1Fixed) mission, recognised the same way the game does it.
+FINGERPRINT
+{
+   NAME -5755 "T1FixedND"
+   NAME 1758 "amb bslp spiral stair"
+}
+
+// The original mission.
+FINGERPRINT
+{
+   12 [0 22 34]
+   1485 [-402 -420 82]
+   390 [-213 -169 6]
+   121 [128 -169 14]
+   1325 [-400 -265 -4]
+   646 [-70 -120 27]
+   518 [40 166 7]
+   887 [-233 -21 -10]
+   485 [-113 11 25]
+   346 [69 -64 56]
+}
+
+// Song of the Caverns: a locked sliding panel.
+// Its own script list has "Don't Inherit" set, so it never gets AutoToolLock from Door.
+// Give it the script directly, in its empty fourth slot.
+ObjProp 1715 "Scripts"
+{
+   "Script 3" "AutoToolLock"
+}
