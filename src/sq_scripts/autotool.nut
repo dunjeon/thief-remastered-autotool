@@ -18,6 +18,17 @@ const AT_DEBUG = 0;
 // puts it away, and clear_item sends no InvDeSelect, so InvItem can't be trusted on its own.
 g_AutoToolAway <- {};
 
+// The door, chest or lock being picked right now (0: none), from the pick's FrobToolBegin to its
+// FrobToolEnd. The game sends no FrobToolEnd when the lock opens, so once it is unlocked it no
+// longer counts. Picks must not be swapped while picking (stuck picking sound).
+g_AutoToolPicking <- 0;
+
+// The player's use button reached a door, chest or lock since a lock last opened.
+g_AutoToolWorldFrob <- false;
+
+// Seconds between repeats of clear_item after a lock opens (see ATClearItem).
+AT_CLEAR_WAITS <- [0.25, 0.25, 0.5, 1.0, 2.0, 4.0];
+
 class AutoToolBase extends SqRootScript
 {
 	function ATLog(s)
@@ -147,6 +158,43 @@ class AutoToolBase extends SqRootScript
 		return false;
 	}
 
+	// Some keys are used up: Lost City's bridge lever and Keeper plaque have the KeeperKey script,
+	// which destroys the key once it has opened its lock. Using a key by script skips that.
+	function ATUsedUp(key)
+	{
+		foreach (o in [key, Object.Archetype(key)])
+		{
+			if (!Property.Possessed(o, "Scripts"))
+				continue;
+			for (local i = 0; i < 4; i++)
+			{
+				local n = Property.Get(o, "Scripts", "Script " + i);
+				if (n != null && n.tostring().tolower() == "keeperkey")
+					return true;
+			}
+		}
+		return false;
+	}
+
+	// Put a pick in the hand.
+	function ATSelect(tool)
+	{
+		// After clear_item the game still counts the put-away item as selected and ignores
+		// InvSelect on it; its own select command (what the F4 key uses) takes it out again.
+		if (DarkUI.InvItem() == tool)
+		{
+			local arch = Object.GetName(Object.Archetype(tool));
+			ATLog("selecting put-away " + ATName(tool) + " by command: inv_select " + arch);
+			Debug.Command("inv_select", arch);
+			// the game sends no InvSelect for this, so mark it as in hand here
+			if (tool in ::g_AutoToolAway)
+				delete ::g_AutoToolAway[tool];
+			return;
+		}
+		ATLog("selecting " + ATName(tool));
+		DarkUI.InvSelect(tool);
+	}
+
 	// Keys: the game won't let a script select a key, so use the key on the
 	// lock directly, then open the door a moment later.
 	// Picks: select the pick a moment later, outside of the frob handling.
@@ -157,13 +205,21 @@ class AutoToolBase extends SqRootScript
 			SetOneShotTimer("AutoToolSelect", 0.05, tool);
 			return;
 		}
+		local opened = false;
 		foreach (t in ATLockTargets(obj))
 		{
 			if (Locked.IsLocked(t) && Key.TryToUseKey(tool, t, eKeyUse.kKeyUseCheck))
 			{
 				ATLog("using " + ATName(tool) + " on " + ATName(t));
 				Key.TryToUseKey(tool, t, eKeyUse.kKeyUseOpen);
+				if (!Locked.IsLocked(t))
+					opened = true;
 			}
+		}
+		if (opened && ATUsedUp(tool))
+		{
+			ATLog("used up: " + ATName(tool));
+			Object.Destroy(tool);
 		}
 		SetOneShotTimer(obj, "AutoToolOpen", 0.1);
 	}
@@ -184,26 +240,33 @@ class AutoToolBase extends SqRootScript
 
 	// Put the held pick or key away: the hand is empty again, so using the
 	// door, chest or anything else afterwards just does what it normally does.
-	// The game ignores clear_item while the use button is still held and
-	// sends no event when it is let go after a lock opens, so clear_item is
-	// sent every 0.25 s for 10 s. DarkUI.InvItem() keeps reporting the old
-	// item after a clear, so stop early only if the player picks another item or this one
-	// is taken out again (no longer in g_AutoToolAway).
-	function ATClearItem(item, tries)
+	// The game can ignore clear_item while the use button is still held and
+	// sends no event when it is let go after a lock opens, so it is sent again
+	// a few times. Only a few: a clear_item between a press and its release
+	// cancels that press (at 40 repeats, many presses after a lock opened did nothing).
+	// Stops early once a press reaches a door, chest or lock (g_AutoToolWorldFrob: the hand is
+	// empty then), if the player picks another item, or if this one is taken out again (no
+	// longer in g_AutoToolAway). DarkUI.InvItem() keeps reporting the old item after a clear.
+	function ATClearItem(item, n)
 	{
 		local cur = DarkUI.InvItem();
-		if (cur != item || !(ATIsPick(cur) || ATIsKey(cur)) || tries <= 0)
+		if (cur != item || !(ATIsPick(cur) || ATIsKey(cur)) || n > AT_CLEAR_WAITS.len())
+			return;
+		if (n == 0)
+			::g_AutoToolWorldFrob = false;
+		else if (::g_AutoToolWorldFrob)
 			return;
 		// taken out again since the last try (selected, used, or brought out for the next lock)
-		if (tries < 40 && !(item in ::g_AutoToolAway))
+		if (n > 0 && !(item in ::g_AutoToolAway))
 		{
 			ATLog("lock open: " + ATName(item) + " taken out again, stop putting it away");
 			return;
 		}
-		if (tries == 40)
+		if (n == 0)
 			ATLog("lock open, clearing held item " + ATName(cur));
 		ATPutAway(cur);
-		SetOneShotTimer("AutoToolClear", 0.25, item * 100 + tries - 1);
+		if (n < AT_CLEAR_WAITS.len())
+			SetOneShotTimer("AutoToolClear", AT_CLEAR_WAITS[n], item * 100 + n + 1);
 	}
 
 	// The lock is open: open the door or chest lid and empty the hand.
@@ -217,7 +280,7 @@ class AutoToolBase extends SqRootScript
 				Door.OpenDoor(t);
 			}
 		}
-		ATClearItem(DarkUI.InvItem(), 40);
+		ATClearItem(DarkUI.InvItem(), 0);
 	}
 
 	function OnTimer()
@@ -246,20 +309,7 @@ class AutoToolBase extends SqRootScript
 			return;
 		if (ATHeld() == tool)
 			return;
-		// After clear_item the game still counts the put-away item as selected and ignores
-		// InvSelect on it; its own select command (what the F4 key uses) takes it out again.
-		if (DarkUI.InvItem() == tool)
-		{
-			local arch = Object.GetName(Object.Archetype(tool));
-			ATLog("selecting put-away " + ATName(tool) + " by command: inv_select " + arch);
-			Debug.Command("inv_select", arch);
-			// the game sends no InvSelect for this, so mark it as in hand here
-			if (tool in ::g_AutoToolAway)
-				delete ::g_AutoToolAway[tool];
-			return;
-		}
-		ATLog("selecting " + ATName(tool));
-		DarkUI.InvSelect(tool);
+		ATSelect(tool);
 	}
 }
 
@@ -272,6 +322,12 @@ class AutoToolLock extends AutoToolBase
 		AutoToolAimRegister();
 		if ("autotool_locks" in ::ND)
 			::ND.autotool_locks[self] <- true;
+	}
+
+	function OnFrobWorldBegin()
+	{
+		if (ATIsPlayer(message().Frobber))
+			::g_AutoToolWorldFrob = true;
 	}
 
 	// The player tried the lock (with an empty hand or with an item).
@@ -357,6 +413,8 @@ class AutoToolTool extends AutoToolBase
 	function OnFrobToolEnd()
 	{
 		ATInHand();
+		if (ATIsPlayer(message().Frobber))
+			::g_AutoToolPicking = 0;
 		ATCheck();
 	}
 
@@ -364,6 +422,8 @@ class AutoToolTool extends AutoToolBase
 	function OnFrobToolBegin()
 	{
 		ATInHand();
+		if (ATIsPlayer(message().Frobber) && ATIsPick(self))
+			::g_AutoToolPicking = message().DstObjId;
 	}
 
 	function ATInHand()
@@ -421,6 +481,7 @@ class AutoToolAim
 	ATKeyFits = AutoToolBase.ATKeyFits;
 	ATPickFits = AutoToolBase.ATPickFits;
 	ATChooseTool = AutoToolBase.ATChooseTool;
+	ATSelect = AutoToolBase.ATSelect;
 
 	m_failed = false;
 
@@ -510,6 +571,48 @@ class AutoToolAim
 		return false;
 	}
 
+	// Holding a pick that doesn't fit the highlighted lock while carrying one that does (at the
+	// second of two double doors, say): the game refuses it without telling scripts, so swap here.
+	// Seen on two checks in a row first, so the normal swap on FrobToolEnd goes first.
+	// Never while a lock is being picked (see g_AutoToolPicking).
+	m_swapFailed = false;
+	m_swapLock = 0;
+
+	function SwapAtHighlight(cur)
+	{
+		if (m_swapFailed)
+			return false;
+		try
+		{
+			local seen = m_swapLock;
+			m_swapLock = 0;
+			local hl = DarkUI.GetHighlightObj();
+			local busy = ::g_AutoToolPicking;
+			if (busy != 0 && Object.Exists(busy) && ATIsLocked(busy))
+				return false;
+			if (hl == 0 || !Object.Exists(hl)
+				|| !(hl in ::ND.autotool_locks) || !ATIsLocked(hl) || ATPickFits(cur, hl))
+				return false;
+			local tool = ATChooseTool(Object.Named("Player"), hl);
+			if (tool == cur || !ATIsPick(tool))
+				return false;
+			if (seen != hl)
+			{
+				m_swapLock = hl;
+				return false;
+			}
+			ATLog("holding " + ATName(cur) + " at " + ATName(hl) + ", which needs the other pick");
+			ATSelect(tool);
+			return true;
+		}
+		catch (e)
+		{
+			m_swapFailed = true;
+			print("[AutoTool] pick swap check stopped: " + e);
+		}
+		return false;
+	}
+
 	function Watch()
 	{
 		local now = Engine.SimTime();
@@ -522,6 +625,8 @@ class AutoToolAim
 		if (ClearAtHighlight(cur, now))
 			return;
 		if (!ATIsPick(cur))
+			return;
+		if (SwapAtHighlight(cur))
 			return;
 		local player = Object.Named("Player");
 		local eye = Camera.GetPosition();

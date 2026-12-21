@@ -1,0 +1,27 @@
+DML1
+
+// The game's updated (T1Fixed) mission, recognised the same way the game does it.
+FINGERPRINT
+{
+   NAME -5755 "T1FixedND"
+   NAME 5 "ACTUAL amb start"
+}
+
+// The original mission.
+FINGERPRINT
+{
+   1079 [283 -117 1]
+   881 [305 -144 5]
+   663 [223 -154 16]
+   492 [130 -31 4]
+   1660 [208 -196 -3]
+   89 [10 22 14]
+   809 [299 74 3]
+   1165 [122 32 4]
+   1080 [326 -78 -4]
+   1398 [57 -207 13]
+}
+
+// The Lost City: the socket the bridge lever goes into. It is a locked thing that takes a key (the
+// lever), but it is filed under the game's switches, so it doesn't get AutoToolLock from Locks.
++MetaProp 1005 "AutoToolLockScript"

@@ -35,6 +35,8 @@ can't load Workshop mods yet, so the Workshop page explains how to copy the file
   three doors whose own script list has "Don't Inherit" set, so they never get it from `Door`. Each
   file has fingerprints for the updated (T1Fixed) and the original mission, so a fan mission with the
   same file name is left alone. Mission patches don't apply to saved games: start the mission again.
+- `src/dbmods/miss9.mis/autotool.dml`: gives the Lost City's bridge-lever socket (1005, filed under
+  `Levers`, not `Locks`) the `AutoToolLockScript` metaproperty. Same fingerprint and saved-game rules.
 - `src/sq_scripts/autotool.nut`: the Squirrel scripts (`AutoToolLock`, `AutoToolTool`).
 - `build.sh [install]`: packs `build/autotool.kpf` (stored zip) and copies it to `<game>/mods/`.
 - `release.sh`: makes `dist/AutoTool-v<version>.zip` (the .kpf, installers from `release/`, INSTALL.txt, LICENSE).
@@ -65,6 +67,11 @@ Saved Games folder. Script compile errors show up there too.
   the game's reticule uses) gets `clear_item` unless it is locked and either a registered lock or
   something that takes a key or pick (`KeyDst` / `PickCfg` on it or its `Lock` link targets).
   Nothing highlighted: nothing happens.
+- Same watcher, for a held pick at a highlighted lock it doesn't fit while a fitting one is carried
+  (e.g. the second of two double doors): swaps to the fitting pick, after two checks in a row, and never
+  while a lock is being picked (`g_AutoToolPicking`, `FrobToolBegin` to `FrobToolEnd` or unlocked).
+- Keys with the `KeeperKey` script (Lost City lever and mask plaque) are destroyed after opening their
+  lock, as that script does when the player uses them by hand.
 - What is really in hand: after `clear_item` the game keeps reporting the old item
   (`DarkUI.InvItem()`), sends it no `InvDeSelect`, and ignores `DarkUI.InvSelect` on it. So AutoTool
   remembers each key or pick it put away (forgotten again on `InvSelect`, `FrobToolBegin`/`End`, or
@@ -73,14 +80,15 @@ Saved Games folder. Script compile errors show up there too.
 - Wrong pick or key on `FrobToolEnd` (button released): same choice. Picks are never swapped while
   the button is held: that leaves the engine's picking sound looping forever.
 - Lock opened (`NowUnlocked` / `PickStateChange`) while a pick or key is held: open the door or lid,
-  then send the `clear_item` command every 0.25 s for 10 s. The game ignores it while the use button
-  is still held and sends no event when the button is let go; `DarkUI.InvItem()` keeps reporting the
-  old item after a clear, so retrying stops early only if another item gets selected or the same
-  one is taken out again.
+  then send the `clear_item` command, and again a few times over 8 s (`AT_CLEAR_WAITS`). The game can
+  ignore it while the use button is still held and sends no event when the button is let go. Only a few
+  repeats: a `clear_item` between a press and its release cancels that press. It stops once a press
+  reaches a door, chest or lock, if another item gets selected, or if the same one is taken out again.
 - A pick fits a stage if its `PickSrc` `PickBits` overlap the lock's `PickCfg` `LockBits <stage+1>`;
   the stage is the lock's `PickState` field `CurTumbler/State`.
 
 ## Status
+v0.10, 2026-12-21: the Lost City bridge lever is fitted into its socket by itself (pulling it is still up to you); the wrong pick is swapped at another locked door (player report, reproduced with v0.9 at double doors in The Sword); use presses in the 10 s after a lock opened no longer get lost (the hand was cleared 40 times, cancelling presses). Tested in DromEd with real use-button presses in Lost City (original and updated), The Sword and Song of the Caverns; ordinary door picking checked in the Remaster; the lever and the swap at a second door were not tried there.
 v0.9, 2026-12-20 (player report): keys now work by themselves on the safe in Thieves' Guild, a locked panel in Song of the Caverns and a metal door in The Sword. Checked by loading the original missions with the patches in DromEd (right door patched, a different mission with the same file name refused) and by comparing the updated missions' data; not yet tried in game.
 v0.8, 2026-12-11 (tested in game by user on game build 1.1.7352): fixes the right pick not being selected at a locked door after AutoTool had put that same pick away (at a lamp, an unlocked door, or after a lock opened). The game keeps reporting a put-away item as held (`DarkUI.InvItem()`), sends it no `InvDeSelect`, and ignores `DarkUI.InvSelect` on it; AutoTool now tracks what it put away (cleared again on `InvSelect` or when the tool is used) and brings such a pick back with the game's own `inv_select <archetype>` command. Doors unlocked by levers or scripts no longer swing open just because a put-away pick was still reported as held.
 v0.7, 2026-12-11 (tested in game by user on game build 1.1.7352): a held pick or key is put away when you highlight something it can't be used on (buttons, levers, loot, people, unlocked doors...); it stays at locked doors.
